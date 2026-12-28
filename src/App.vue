@@ -1,45 +1,56 @@
 <template>
-  <div class="app" data-app>
+  <v-app>
     <router-view />
-    <footer>
-      <p class="copyright">© 2022 Uptima Solutions</p>
-      <p class="phone">08168205169 08140710074</p>
-    </footer>
-  </div>
+  </v-app>
 </template>
 
 <script>
-// import HelloWorld from './components/HelloWorld'
-
 export default {
-  name: 'App',
-
-  components: {
-  },
-
-  data: () => ({
-    //
-  })
+  name: 'App'
 }
 </script>
 
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Catamaran:wght@200;400;700&family=Poppins:wght@400;500;600&display=swap');
-
-.app {
-  font-family: 'Catamaran', sans-serif;
+<style lang="scss">
+:root {
+  --ground: #f7f8f9;
+  --surface: #ffffff;
+  --border: #e5e7eb;
+  --control: #c9ced6;
+  --text: #15181c;
+  --muted: #5b6370;
+  --accent: #1d6ae0;
+  --positive: #247b50;
+  --negative: #c4242a;
+  --warning: #92400e;
 }
 
-footer {
-  padding: 50px;
-  text-align: center;
-  color: #627081;
-  font-weight: 400;
+.v-application.v-application {
+  font-family: 'Figtree', system-ui, sans-serif;
+  color: var(--text);
+  background: var(--ground);
+
+  p {
+    margin: 0;
+  }
+
+  .v-btn {
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 600;
+  }
+
+  a:focus-visible,
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
-.copyright {
-  font-size: 18px;
-}
-.phone {
-  font-size: 16px;
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
 }
 </style>
