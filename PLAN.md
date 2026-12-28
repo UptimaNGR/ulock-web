@@ -60,3 +60,13 @@ Open: engine commands are sent without confirmation or proof of delivery, which 
 - [x] Map or satellite, remembered on the device. The plain map is now the default.
 
 The map lives in `src/components/VehicleMap.vue`.
+
+# Readable routes
+
+Real data showed fan-shaped scribbles: old points sent late were joined to new ones, and every journey was drawn at once.
+
+- [x] Split points into tracks by distance, so mixed-up points are not joined. Gaps over 1.5 km are left open.
+- [x] Show only the last trip by default, with "All trips" for the rest
+- [x] Work out status, stops and direction from the vehicle's own track
+
+Proper fix, not done: return `event_at` from `GET /data` and sort by it. Until then the newest saved point can be an old position.

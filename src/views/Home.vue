@@ -25,20 +25,21 @@
       </div>
     </header>
 
-    <section class="panel" aria-label="Vehicle">
-      <div>
-        <h1 class="panel__status" :class="{ 'panel__status--stale': vehicle && vehicle.stale }">
-          {{ vehicle ? vehicle.label : connectionStatus.label }}
-        </h1>
-        <p v-if="vehicle" class="panel__detail panel__connection">
-          <span role="status">
-            <span class="panel__dot" :class="`panel__dot--${connectionStatus.tone}`"></span>
-            {{ connectionStatus.label }}
-          </span>
-          <span>Updated {{ updated }}</span>
-        </p>
-        <p v-else-if="failed" class="panel__detail">Check your internet connection, then try again.</p>
-      </div>
+    <section class="panel panel--status" aria-label="Vehicle status">
+      <h1 class="panel__status" :class="{ 'panel__status--stale': vehicle && vehicle.stale }">
+        {{ vehicle ? vehicle.label : connectionStatus.label }}
+      </h1>
+      <p v-if="vehicle" class="panel__detail panel__connection">
+        <span role="status">
+          <span class="panel__dot" :class="`panel__dot--${connectionStatus.tone}`"></span>
+          {{ connectionStatus.label }}
+        </span>
+        <span>Updated {{ updated }}</span>
+      </p>
+      <p v-else-if="failed" class="panel__detail">Check your internet connection, then try again.</p>
+    </section>
+
+    <section v-if="failed || position || isMqtt" class="panel panel--actions" aria-label="Vehicle controls">
       <v-btn v-if="failed" block depressed large color="primary" @click="fetchMqttDetails">
         Try again
       </v-btn>
@@ -65,7 +66,7 @@
     <main class="map">
       <VehicleMap
         v-if="position"
-        :points="mapData"
+        :tracks="tracks"
         :moving="Boolean(vehicle.moving)"
         :now="now"
         @directions="goToAddress(position)"
@@ -102,7 +103,7 @@ import { mapActions, mapGetters } from 'vuex'
 import crypto from 'crypto'
 import { ClickOutside } from 'vuetify/lib/directives'
 import VehicleMap from '@/components/VehicleMap.vue'
-import { formatDay, formatTime, parsePoint, vehicleStatus } from '@/utils/track'
+import { formatDay, formatTime, parsePoint, splitTracks, vehicleStatus } from '@/utils/track'
 
 const HISTORY_LIMIT = 1000
 const REFRESH_LIMIT = 60
@@ -119,8 +120,11 @@ export default {
     position () {
       return this.mapData[this.mapData.length - 1]
     },
+    tracks () {
+      return splitTracks(this.mapData)
+    },
     vehicle () {
-      return this.mapData.length ? vehicleStatus(this.mapData, this.now, this.connectionStatus.tone !== 'bad') : null
+      return this.mapData.length ? vehicleStatus(this.tracks[this.tracks.length - 1], this.now, this.connectionStatus.tone !== 'bad') : null
     },
     connectionStatus () {
       if (this.loading) return { tone: 'idle', label: 'Connecting' }
@@ -381,13 +385,18 @@ export default {
 
 <style lang="scss" scoped>
 .home {
-  height: 100vh;
-  height: 100dvh;
+  // Fixed to the visible area, so a phone browser's toolbar cannot cover part of it.
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: grid;
-  grid-template: 56px minmax(0, 1fr) / 320px minmax(0, 1fr);
+  grid-template: 56px auto minmax(0, 1fr) / 320px minmax(0, 1fr);
   grid-template-areas:
     "bar bar"
-    "panel map";
+    "status map"
+    "actions map";
 }
 
 .bar {
@@ -456,13 +465,23 @@ export default {
 }
 
 .panel {
-  grid-area: panel;
   display: flex;
   flex-direction: column;
   gap: 20px;
   padding: 24px;
   background: var(--surface);
   border-right: 1px solid var(--border);
+
+  &--status {
+    grid-area: status;
+    display: block;
+    padding-bottom: 0;
+  }
+
+  &--actions {
+    grid-area: actions;
+    padding-top: 20px;
+  }
 
   .v-btn {
     flex: none;
@@ -553,6 +572,7 @@ export default {
 
 .map {
   grid-area: map;
+  background: var(--ground);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -575,11 +595,12 @@ export default {
 // Stacked when upright. A phone on its side keeps the panel beside the map.
 @media (max-width: 768px) and (orientation: portrait), (max-width: 540px) {
   .home {
-    grid-template: 56px minmax(0, 1fr) auto / minmax(0, 1fr);
+    grid-template: 56px auto minmax(0, 1fr) auto / minmax(0, 1fr);
     grid-template-areas:
       "bar"
+      "status"
       "map"
-      "panel";
+      "actions";
   }
 
   .bar {
@@ -587,10 +608,17 @@ export default {
   }
 
   .panel {
-    gap: 12px;
-    padding: 20px;
+    gap: 8px;
+    padding: 12px 20px;
     border-right: 0;
-    border-top: 1px solid var(--border);
+
+    &--status {
+      border-bottom: 1px solid var(--border);
+    }
+
+    &--actions {
+      border-top: 1px solid var(--border);
+    }
   }
 }
 </style>

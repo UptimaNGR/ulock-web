@@ -9,10 +9,15 @@
       :map-type-id="mapType"
       @dragstart="following = false"
     >
-      <GmapPolyline :path="path" :options="routeOptions"></GmapPolyline>
+      <GmapPolyline
+        v-for="(line, index) in lines"
+        :key="`${showHistory}-${index}`"
+        :path="line"
+        :options="showHistory ? historyOptions : routeOptions"
+      ></GmapPolyline>
       <GmapMarker
-        v-for="stop in stops"
-        :key="stop.from.getTime()"
+        v-for="(stop, index) in stops"
+        :key="`${index}-${stop.from.getTime()}`"
         :position="stop.position"
         :icon="stopIcon"
         :clickable="true"
@@ -42,7 +47,9 @@
     </GmapMap>
 
     <div class="vehicle-map__tools">
-      <button v-if="hasRoute" type="button" class="vehicle-map__button" @click="showRoute">Whole route</button>
+      <button v-if="hasHistory" type="button" class="vehicle-map__button" @click="toggleHistory">
+        {{ showHistory ? 'Last trip' : 'All trips' }}
+      </button>
       <button type="button" class="vehicle-map__button" @click="toggleMapType">
         {{ mapType === 'roadmap' ? 'Satellite' : 'Map' }}
       </button>
@@ -60,7 +67,7 @@
 
 <script>
 import { gmapApi } from 'vue2-google-maps'
-import { findHeading, findStops, formatDay, formatDuration, formatTime, metresBetween } from '@/utils/track'
+import { findHeading, findStops, formatDay, formatDuration, formatTime, lastTrip, metresBetween } from '@/utils/track'
 
 const MAP_TYPE_KEY = 'uLock-map-type'
 const GLIDE_MS = 800
@@ -69,16 +76,19 @@ const GLIDE_LIMIT_METRES = 1000
 export default {
   name: 'VehicleMap',
   props: {
-    points: { type: Array, required: true },
+    // Each track is a list of points, with the vehicle's own track last.
+    tracks: { type: Array, required: true },
     moving: { type: Boolean, default: false },
     now: { type: Date, required: true }
   },
   data () {
-    const { lat, lng } = this.points[this.points.length - 1]
+    const track = this.tracks[this.tracks.length - 1]
+    const { lat, lng } = track[track.length - 1]
     return {
       // Only the starting place. After that the map and marker are moved directly, so they can glide.
       start: { lat, lng },
       following: true,
+      showHistory: false,
       openStop: null,
       mapType: localStorage.getItem(MAP_TYPE_KEY) === 'hybrid' ? 'hybrid' : 'roadmap',
       mapOptions: {
@@ -87,12 +97,19 @@ export default {
         mapTypeControl: false,
         cameraControl: false,
         clickableIcons: false,
-        zoomControl: true
+        zoomControl: true,
+        gestureHandling: 'greedy' // One finger moves the map, as the page itself does not scroll.
       },
       routeOptions: {
         geodesic: true,
         strokeColor: '#1D6AE0',
         strokeWeight: 5
+      },
+      historyOptions: {
+        geodesic: true,
+        strokeColor: '#1D6AE0',
+        strokeOpacity: 0.75,
+        strokeWeight: 4
       },
       stopIcon: {
         path: 0, // google.maps.SymbolPath.CIRCLE
@@ -106,20 +123,30 @@ export default {
   },
   computed: {
     google: gmapApi,
-    path () {
-      return this.points.map(({ lat, lng }) => ({ lat, lng }))
+    track () {
+      return this.tracks[this.tracks.length - 1]
+    },
+    trip () {
+      return lastTrip(this.track)
+    },
+    lines () {
+      return (this.showHistory ? this.tracks : [this.trip])
+        .filter((points) => points.length > 1)
+        .map((points) => points.map(({ lat, lng }) => ({ lat, lng })))
     },
     position () {
-      return this.path[this.path.length - 1]
+      const { lat, lng } = this.track[this.track.length - 1]
+      return { lat, lng }
     },
     stops () {
-      return findStops(this.points)
+      if (this.showHistory) return [].concat(...this.tracks.map(findStops))
+      return findStops(this.track).filter(({ to }) => to >= this.trip[0].at)
     },
-    hasRoute () {
-      return this.path.some((o) => metresBetween(o, this.position) > 100)
+    hasHistory () {
+      return this.showHistory || this.tracks.length > 1 || this.trip.length < this.track.length
     },
     heading () {
-      return this.moving ? findHeading(this.points) : null
+      return this.moving ? findHeading(this.track) : null
     },
     vehicleIcon () {
       if (!this.google) return undefined
@@ -186,10 +213,17 @@ export default {
         map.panTo(this.position)
       }
     },
-    showRoute () {
+    toggleHistory () {
+      this.showHistory = !this.showHistory
+      this.openStop = null
+      if (!this.showHistory) {
+        this.recenter()
+        return
+      }
       if (!this.google) return
       const bounds = new this.google.maps.LatLngBounds()
-      this.path.forEach((o) => bounds.extend(o))
+      this.lines.forEach((line) => line.forEach((o) => bounds.extend(o)))
+      bounds.extend(this.position)
       this.following = false
       this.$refs.map.fitBounds(bounds, { top: 80, right: 64, bottom: 80, left: 40 })
     },

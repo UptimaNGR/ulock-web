@@ -33,6 +33,12 @@ export default {
     margin: 0;
   }
 
+  // Vuetify makes the page as tall as the screen without toolbars, which lets phones scroll it.
+  .v-application--wrap {
+    min-height: 0;
+    backface-visibility: visible;
+  }
+
   .v-btn {
     text-transform: none;
     letter-spacing: 0;

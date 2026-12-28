@@ -6,6 +6,8 @@ const RECENT = 5 * MINUTE
 const STALE = 2 * 60 * MINUTE
 const MOVING_KMH = 5
 const HEADING_METRES = 20
+const GAP_METRES = 1500
+const MIXED_WITHIN = 20
 
 // Rows look like "lat;lng" or "lat;lng;speed". Returns null when there is no real location.
 export function parsePoint (text, at, id = null) {
@@ -19,6 +21,40 @@ export function metresBetween (a, b) {
   const x = (b.lng - a.lng) * rad * Math.cos((a.lat + b.lat) / 2 * rad)
   const y = (b.lat - a.lat) * rad
   return Math.sqrt(x * x + y * y) * 6371000
+}
+
+// A tracker that reconnects sends old points mixed in with new ones, so saved order is not travel order.
+// Each point joins the nearest recently active track, or starts a new one if none is close.
+// The track holding the newest saved point comes last.
+export function splitTracks (points) {
+  const tracks = []
+  points.forEach((point, index) => {
+    let nearest = null
+    let distance = GAP_METRES
+    tracks.forEach((track) => {
+      if (index - track.lastIndex > MIXED_WITHIN) return
+      const metres = metresBetween(track.points[track.points.length - 1], point)
+      if (metres <= distance) {
+        nearest = track
+        distance = metres
+      }
+    })
+    if (!nearest) {
+      nearest = { points: [] }
+      tracks.push(nearest)
+    }
+    nearest.points.push(point)
+    nearest.lastIndex = index
+  })
+  return tracks.sort((a, b) => a.lastIndex - b.lastIndex).map((track) => track.points)
+}
+
+// The part of a track since the last past stop.
+export function lastTrip (track) {
+  const stops = findStops(track)
+  if (!stops.length) return track
+  const { to } = stops[stops.length - 1]
+  return track.filter((point) => point.at >= to)
 }
 
 // Groups consecutive points that stay close to where the group began, oldest first.
