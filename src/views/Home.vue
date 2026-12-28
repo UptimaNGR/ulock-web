@@ -37,6 +37,7 @@
         <span>Updated {{ updated }}</span>
       </p>
       <p v-else-if="failed" class="panel__detail">Check your internet connection, then try again.</p>
+      <p v-if="lowBattery" class="panel__detail panel__detail--warning">Tracker battery is low, {{ position.battery }}%</p>
     </section>
 
     <section v-if="failed || position || isMqtt" class="panel panel--actions" aria-label="Vehicle controls">
@@ -61,6 +62,7 @@
           hide-details
         ></v-switch>
       </div>
+      <TripSummary v-if="position" class="panel__summary" :trip="trip" :odometer="odometer" :now="now" />
     </section>
 
     <main class="map">
@@ -102,15 +104,17 @@ import mqtt from 'mqtt'
 import { mapActions, mapGetters } from 'vuex'
 import crypto from 'crypto'
 import { ClickOutside } from 'vuetify/lib/directives'
+import TripSummary from '@/components/TripSummary.vue'
 import VehicleMap from '@/components/VehicleMap.vue'
-import { formatDay, formatTime, parsePoint, splitTracks, vehicleStatus } from '@/utils/track'
+import { formatDay, formatTime, parsePoint, parseRow, summariseTrip, toTracks, vehicleStatus } from '@/utils/track'
 
 const HISTORY_LIMIT = 1000
 const REFRESH_LIMIT = 60
+const LOW_BATTERY = 20
 const REFRESH_EVERY = 30 * 1000
 
 export default {
-  components: { VehicleMap },
+  components: { TripSummary, VehicleMap },
   directives: { ClickOutside },
   computed: {
     ...mapGetters(['getUsername']),
@@ -121,7 +125,17 @@ export default {
       return this.mapData[this.mapData.length - 1]
     },
     tracks () {
-      return splitTracks(this.mapData)
+      return toTracks(this.mapData)
+    },
+    trip () {
+      return summariseTrip(this.tracks[this.tracks.length - 1])
+    },
+    odometer () {
+      const latest = [...this.mapData].reverse().find((point) => point.odometer)
+      return latest ? latest.odometer : null
+    },
+    lowBattery () {
+      return Boolean(this.position) && Number.isFinite(this.position.battery) && this.position.battery < LOW_BATTERY
     },
     vehicle () {
       return this.mapData.length ? vehicleStatus(this.tracks[this.tracks.length - 1], this.now, this.connectionStatus.tone !== 'bad') : null
@@ -211,15 +225,19 @@ export default {
       return this.$axios
         .get(`data?topic=${this.subscription.topic}&limit=${limit}`)
         .then((result) => result.data.data
-          .map((d) => parsePoint(d.data, d.created_at, Number(d.id)))
+          .map(parseRow)
           .filter(Boolean)
           .reverse())
+    },
+    // Oldest first. Late points can be saved after newer ones.
+    inOrder (points) {
+      return [...points].sort((a, b) => a.at - b.at)
     },
     getLogs () {
       this.historyFailed = false
       return this.fetchPoints(HISTORY_LIMIT)
         .then((points) => {
-          this.mapData = points
+          this.mapData = this.inOrder(points)
           this.refreshFailed = false
           this.historyLoaded = true
           this.now = new Date()
@@ -239,14 +257,14 @@ export default {
     refresh () {
       if (this.refreshing) return
       this.refreshing = true
-      const last = this.mapData[this.mapData.length - 1]
+      const lastId = Math.max(0, ...this.mapData.map((o) => o.id))
       this.fetchPoints(REFRESH_LIMIT)
         .then((points) => {
           this.refreshFailed = false
-          const fresh = last ? points.filter((o) => o.id > last.id) : points
+          const fresh = points.filter((o) => o.id > lastId)
           // Every point is new, so there may be more behind them.
           if (fresh.length && fresh.length === points.length) return this.getLogs()
-          if (fresh.length) this.mapData.push(...fresh)
+          if (fresh.length) this.mapData = this.inOrder([...this.mapData, ...fresh])
           this.now = new Date()
         })
         .catch((err) => {
@@ -481,6 +499,7 @@ export default {
   &--actions {
     grid-area: actions;
     padding-top: 20px;
+    overflow-y: auto;
   }
 
   .v-btn {
@@ -526,6 +545,15 @@ export default {
     line-height: 20px;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
+
+    &--warning {
+      color: var(--warning);
+    }
+  }
+
+  &__summary {
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
   }
 
   &__engine {
@@ -618,6 +646,13 @@ export default {
 
     &--actions {
       border-top: 1px solid var(--border);
+    }
+
+    // Above the buttons, next to the map it describes.
+    &__summary {
+      order: -1;
+      padding: 0;
+      border: 0;
     }
   }
 }

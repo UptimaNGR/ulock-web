@@ -70,3 +70,20 @@ Real data showed fan-shaped scribbles: old points sent late were joined to new o
 - [x] Work out status, stops and direction from the vehicle's own track
 
 Proper fix, not done: return `event_at` from `GET /data` and sort by it. Until then the newest saved point can be an old position.
+
+# Trip figures and distance tracked
+
+**Why:** the app looked bare. Customers get useful numbers from readings the tracker already saves.
+
+**Design:** `GET /data` also returns `event_at` and `metadata`. The app works out the figures.
+A summary endpoint was the alternative. It suits weekly reports, but is more than this needs.
+
+- [x] Order points by the tracker's own time. Points without one keep the distance-based separation.
+- [x] Last trip: distance, time, average and top speed
+- [x] "Distance tracked", not "Odometer": the tracker's count may not match the dashboard
+- [x] "Parked" and "Idling" from ignition, and a warning when the tracker battery is under 20%
+
+Trip distance is the odometer difference in metres. If that is missing, or less than half or more than twice the route's length, the route's length is used and marked "about".
+Time and average are hidden without real times. Deploy `ulock-backend` first.
+
+Not checked against real data: that the odometer is in metres, and the time zone of `event_at`.
