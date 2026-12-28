@@ -7,11 +7,11 @@ export default new Vuetify({
   theme: {
     themes: {
       light: {
-        primary: '#5051DB',
+        primary: '#1D6AE0',
         secondary: '#000000',
         third: '#FFFFFF',
         accent: '#3887F6',
-        error: '#FF5252',
+        error: '#C4242A',
         info: '#2196F3',
         success: '#4CAF50',
         warning: '#FFC107',

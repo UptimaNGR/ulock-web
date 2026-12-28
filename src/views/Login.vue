@@ -1,44 +1,61 @@
 <template>
-  <div class="login">
+  <main class="login">
     <div class="login__content">
-      <div class="login__content__logo">
-        <img src="@/assets/uptima.svg" alt="uptima logo">
-      </div>
-      <div>
-        <div>
-          <v-form ref="form" @submit.prevent="login" v-model="valid">
-            <v-text-field
-              v-model="username"
-              :rules="[rules.required]"
-              label="Username"
-            ></v-text-field>
-              <v-text-field
-              v-model="password"
-              :append-icon="show ? 'mdi-eye' : 'mdi-eye-off'"
-              :rules="[rules.required, rules.min]"
-              :type="show ? 'text' : 'password'"
-              name="password"
-              label="Password"
-              @click:append="show = !show"
-            ></v-text-field>
-            <v-row align="center" justify="center">
-              <v-col>
-                <v-btn
-                  class="mr-4"
-                  outlined
-                  color="primary"
-                  type="submit"
-                  :disabled="!valid"
-                >
-                  Login
-                </v-btn>
-              </v-col>
-            </v-row>
-          </v-form>
-        </div>
-      </div>
+      <img class="login__logo" src="@/assets/uptima.svg" alt="Uptima">
+      <h1 class="login__title">Log in to see your vehicle</h1>
+      <v-form ref="form" @submit.prevent="login" v-model="valid">
+        <p v-if="error" class="login__error" role="alert">{{ error }}</p>
+        <label class="login__label" for="username">Username</label>
+        <v-text-field
+          id="username"
+          v-model="username"
+          :rules="[rules.required]"
+          name="username"
+          autocomplete="username"
+          autocapitalize="none"
+          outlined
+          dense
+        ></v-text-field>
+        <label class="login__label" for="password">Password</label>
+        <v-text-field
+          id="password"
+          v-model="password"
+          :rules="[rules.required, rules.min]"
+          :type="show ? 'text' : 'password'"
+          name="password"
+          autocomplete="current-password"
+          outlined
+          dense
+        >
+          <template v-slot:append>
+            <button
+              type="button"
+              class="login__show"
+              :aria-label="show ? 'Hide password' : 'Show password'"
+              @click="show = !show"
+            >
+              {{ show ? 'Hide' : 'Show' }}
+            </button>
+          </template>
+        </v-text-field>
+        <v-btn
+          block
+          depressed
+          large
+          color="primary"
+          type="submit"
+          :disabled="loading"
+          :loading="loading"
+        >
+          Log in
+        </v-btn>
+      </v-form>
     </div>
-  </div>
+    <footer class="login__help">
+      <p>Need help? Call <a href="tel:08168205169">08168205169</a> or <a href="tel:08140710074">08140710074</a></p>
+      <p>© Uptima Solutions</p>
+    </footer>
+  </main>
 </template>
 
 <script>
@@ -47,13 +64,15 @@ import { mapActions } from 'vuex'
 export default {
   data () {
     return {
+      loading: false,
+      error: null,
       valid: false,
       username: '',
       show: false,
       password: '',
       rules: {
-        required: value => !!value || 'Required.',
-        min: v => v.length >= 6 || 'Min 6 characters'
+        required: value => !!value || 'Enter this to log in',
+        min: v => v.length >= 6 || 'Use at least 6 characters'
       },
       connection: {
         host: 'broker.emqx.io',
@@ -91,6 +110,9 @@ export default {
   methods: {
     ...mapActions(['user']),
     login () {
+      if (!this.$refs.form.validate()) return
+      this.loading = true
+      this.error = null
       const loginURI = 'dashboard-login'
       const loginData = {
         username: this.username,
@@ -104,8 +126,12 @@ export default {
           this.$router.push('/')
         })
         .catch((err) => {
-          // this.$router.push('/home')
           console.log(err)
+          const status = err.response && err.response.status
+          this.error = status === 401 || status === 404
+            ? 'Wrong username or password.'
+            : 'Couldn’t log in. Check your connection and try again.'
+          this.loading = false
         })
     }
   }
@@ -114,17 +140,68 @@ export default {
 
 <style lang="scss" scoped>
 .login {
-  height: 100vh;
+  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
   align-items: center;
+  padding: 24px 20px;
+  background: var(--surface);
+
   &__content {
-    min-width: 448px;
-    box-shadow: -4px -4px 10px rgba(210, 192, 192, 0.25), 4px 4px 10px rgba(210, 192, 192, 0.25);
-    padding: 50px;
-    &__logo {
-      width: 60%;
-      margin: 30px auto;
+    width: 100%;
+    max-width: 360px;
+    margin: auto 0;
+    padding: 32px 0;
+  }
+
+  &__logo {
+    display: block;
+    width: 120px;
+    margin-bottom: 32px;
+  }
+
+  &__title {
+    margin-bottom: 24px;
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  &__label {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  ::v-deep .v-text-field--outlined.v-input--dense > .v-input__control > .v-input__slot {
+    min-height: 44px;
+  }
+
+  &__error {
+    padding-bottom: 16px;
+    color: var(--negative);
+  }
+
+  &__show {
+    min-width: 44px;
+    min-height: 44px;
+    margin: -10px 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  &__help {
+    font-size: 14px;
+    line-height: 22px;
+    text-align: center;
+    color: var(--muted);
+
+    a {
+      padding: 14px 2px;
     }
   }
 }
